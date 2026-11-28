@@ -80,7 +80,7 @@ describe('Course HTTP flow (e2e)', () => {
     expect(document.paths['/courses'].post.responses).toHaveProperty('401');
     expect(document.paths['/courses'].post.responses).toHaveProperty('403');
     expect(document.paths['/courses'].post.responses).toHaveProperty('500');
-    expect(document.paths['/courses/:id'].get.responses).toHaveProperty('404');
+    expect(document.paths['/courses/{id}'].get.responses).toHaveProperty('404');
     expect(document.paths['/courses'].post.security).toContainEqual({
       BearerAuth: [],
     });
