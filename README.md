@@ -12,9 +12,9 @@ CourseHub API integra los módulos de **Courses**, **Students** y **Enrollments*
 
 ## Requisitos Previos
 
-* Node.js v20 o superior ([descargas oficiales](https://nodejs.org/en/download/)); verifica con `node --version`.
-* PostgreSQL v14 o superior ([instaladores oficiales](https://www.postgresql.org/download/)); verifica con `psql --version`.
-* npm (incluido con Node.js) o yarn.
+- Node.js v20 o superior ([descargas oficiales](https://nodejs.org/en/download/)); verifica con `node --version`.
+- PostgreSQL v14 o superior ([instaladores oficiales](https://www.postgresql.org/download/)); verifica con `psql --version`.
+- npm (incluido con Node.js) o yarn.
 
 ## Variables de Entorno
 
@@ -51,7 +51,7 @@ npm run start:dev
 Remove-Item Env:DB_PORT
 ```
 
-Para comprobar un puerto distinto, configura `PORT=3001` en tu `.env`, inicia la aplicación y verifica, por ejemplo, `GET http://localhost:3001/courses`.
+Para comprobar un puerto distinto, configura `PORT=3001` en tu `.env`, inicia la aplicación y verifica, por ejemplo, `GET http://localhost:3001/v1/courses`.
 
 ## Instalación y Ejecución
 
@@ -71,10 +71,10 @@ npm run start:prod
 
 La API permite registrar cuentas y comprobar credenciales. La contraseña se guarda como hash de `bcrypt`; nunca se almacena ni se devuelve en texto plano.
 
-### `POST /auth/register`
+### `POST /v1/auth/register`
 
 ```http
-POST /auth/register
+POST /v1/auth/register
 Content-Type: application/json
 
 {
@@ -102,10 +102,10 @@ Reglas:
 - El valor `passwordHash` se guarda en la base, no la contraseña en texto plano.
 - El entorno requiere `JWT_SECRET` (mínimo 32 caracteres) y `JWT_EXPIRES_IN`, por ejemplo `15m`.
 
-### `POST /auth/login`
+### `POST /v1/auth/login`
 
 ```http
-POST /auth/login
+POST /v1/auth/login
 Content-Type: application/json
 
 {
@@ -118,14 +118,14 @@ Si las credenciales son correctas, responde `200 OK` con `accessToken` y el usua
 
 La consulta de inicio de sesión carga `passwordHash` explícitamente solo para comparar con `bcrypt.compare`. Luego se firma un `accessToken` con el payload mínimo `{ sub, email, role }` y se responde con ese token y el usuario seguro. Las consultas normales no seleccionan ese campo (`select: false`), y tanto el registro como el login construyen una respuesta segura en vez de devolver la entidad.
 
-Para probar localmente, primero registra una cuenta de práctica con `POST /auth/register` y usa esos mismos datos en `/auth/login`. No guardes contraseñas reales en colecciones HTTP compartidas.
+Para probar localmente, primero registra una cuenta de práctica con `POST /v1/auth/register` y usa esos mismos datos en `/v1/auth/login`. No guardes contraseñas reales en colecciones HTTP compartidas.
 
-### Verificar el token: `GET /auth/me`
+### Verificar el token: `GET /v1/auth/me`
 
 La ruta requiere un access token válido en el encabezado `Authorization` con esquema Bearer:
 
 ```http
-GET /auth/me
+GET /v1/auth/me
 Authorization: Bearer <accessToken>
 ```
 
@@ -145,21 +145,21 @@ UPDATE users SET role = 'student' WHERE email = LOWER('student-practice@example.
 
 Los tokens incluyen el rol leído al iniciar sesión. Después de cambiar un rol, vuelve a iniciar sesión para obtener un token actualizado y deja de usar el anterior. No hay endpoint HTTP para cambiar roles.
 
-| Ruta | Política |
-| --- | --- |
-| `POST /auth/register`, `POST /auth/login` | Pública |
-| `GET /auth/me` | JWT válido |
-| `POST /courses` | JWT y rol `admin` o `teacher`; guarda `createdByUserId` desde la identidad autenticada |
-| `PATCH /courses/:id` | JWT y rol `admin` o `teacher`; admin puede editar cualquiera y teacher solo el curso propio |
-| `DELETE /courses/:id` | JWT y rol `admin` |
-| Lecturas GET y demás rutas | Públicas en esta etapa |
+| Ruta                                            | Política                                                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `POST /v1/auth/register`, `POST /v1/auth/login` | Pública                                                                                     |
+| `GET /v1/auth/me`                               | JWT válido                                                                                  |
+| `POST /v1/courses`                              | JWT y rol `admin` o `teacher`; guarda `createdByUserId` desde la identidad autenticada      |
+| `PATCH /v1/courses/:id`                         | JWT y rol `admin` o `teacher`; admin puede editar cualquiera y teacher solo el curso propio |
+| `DELETE /v1/courses/:id`                        | JWT y rol `admin`                                                                           |
+| Lecturas GET y demás rutas                      | Públicas en esta etapa                                                                      |
 
 Un token ausente o inválido responde `401`; una identidad autenticada sin el rol o la propiedad requerida responde `403`. Los cursos existentes antes de esta columna quedan con `createdByUserId = NULL`: solo un admin puede modificarlos y únicamente un admin puede eliminarlos. El ID de propietario nunca se acepta del cuerpo HTTP.
 
 La matriz de requests reproducible está en [session-19-authorization.http](./requests/session-19-authorization.http). Sustituye sus tres marcadores de token con tokens temporales obtenidos después de asignar los roles locales y volver a iniciar sesión; actualiza también ambos IDs de curso según las respuestas. No guardes tokens reales en ese archivo.
 
 ```http
-PATCH /courses/12
+PATCH /v1/courses/12
 Authorization: Bearer <accessToken>
 Content-Type: application/json
 
@@ -178,7 +178,7 @@ Para comprobarlo desde el navegador, sirve una página desde el origen permitido
 
 ### Limitación de solicitudes
 
-`ThrottlerGuard` limita globalmente a 20 solicitudes por minuto por dirección IP. `POST /auth/login` tiene un límite más estricto: cinco intentos por minuto; el siguiente responde `429 Too Many Requests` con un mensaje genérico, sin incluir correo, contraseña ni indicar si una cuenta existe. Espera a que termine la ventana de un minuto antes de repetir la demostración. El almacenamiento predeterminado del limitador es local al proceso; para varias instancias de producción se necesita un almacenamiento compartido. La configuración usa la IP de la conexión; si despliegas detrás de un proxy, configura el proxy y la confianza de IP de forma explícita antes de depender de límites por IP.
+`ThrottlerGuard` limita globalmente a 20 solicitudes por minuto por dirección IP. `POST /v1/auth/login` tiene un límite más estricto: cinco intentos por minuto; el siguiente responde `429 Too Many Requests` con un mensaje genérico, sin incluir correo, contraseña ni indicar si una cuenta existe. Espera a que termine la ventana de un minuto antes de repetir la demostración. El almacenamiento predeterminado del limitador es local al proceso; para varias instancias de producción se necesita un almacenamiento compartido. La configuración usa la IP de la conexión; si despliegas detrás de un proxy, configura el proxy y la confianza de IP de forma explícita antes de depender de límites por IP.
 
 Ejecuta seis solicitudes controladas desde el mismo cliente con [session-20-security.http](./requests/session-20-security.http), usando solo una cuenta y contraseña ficticias de práctica. Envía las peticiones de una en una y dentro del mismo minuto; las primeras cinco alcanzan el login y la sexta debe responder `429`. La prueba automatizada `src/auth/auth.throttle.spec.ts` también verifica ese límite.
 
@@ -222,7 +222,7 @@ Como guía: un token inválido corresponde al guard de autenticación (`401`); u
 
 ## Casos de uso, puertos y adaptadores (Sesión 22)
 
-La actualización de cursos conserva `PATCH /courses/:id` y su respuesta, pero la regla de propiedad vive en `UpdateCourseUseCase`. El caso de uso depende del puerto mínimo `CourseRepository` (`findById` y `save`), declarado con el token `COURSE_REPOSITORY`. `TypeOrmCourseRepository` implementa el puerto usando el repositorio de TypeORM; `CoursesModule` conecta ambos mediante `provide` y `useClass`.
+La actualización de cursos conserva `PATCH /v1/courses/:id` y su respuesta, pero la regla de propiedad vive en `UpdateCourseUseCase`. El caso de uso depende del puerto mínimo `CourseRepository` (`findById` y `save`), declarado con el token `COURSE_REPOSITORY`. `TypeOrmCourseRepository` implementa el puerto usando el repositorio de TypeORM; `CoursesModule` conecta ambos mediante `provide` y `useClass`.
 
 El controlador delega la actualización al caso de uso. La política resultante sigue siendo: un administrador puede actualizar cualquier curso y un docente solo el curso cuyo `createdByUserId` coincide con su identidad autenticada; estudiante o docente ajeno recibe `403`, y un curso inexistente mantiene `404`. La identidad y el propietario se toman de la solicitud autenticada y del curso persistido, nunca de los cambios recibidos del cliente.
 
@@ -303,19 +303,19 @@ Para comprobar localmente el fallo controlado, cambia temporalmente una expectat
 
 En `NODE_ENV=development`, inicia la API con `npm run start:dev` y abre `http://localhost:3000/docs`. El documento JSON está disponible en `http://localhost:3000/docs-json`. En `test` y `production` Swagger no se registra; el entorno productivo no expone automáticamente el explorador interactivo.
 
-OpenAPI documenta las rutas de estado, autenticación, cursos, estudiantes y matrículas, junto con los DTO, parámetros, resultados de éxito, errores HTTP y límites relevantes. El formato de error es `{ statusCode, path, timestamp, message }`; para `500`, `message` es genérico y no se exponen trazas ni SQL. Las rutas que requieren identidad están marcadas con `BearerAuth`; inicia sesión en `POST /auth/login`, copia el `accessToken` y pulsa **Authorize** en la interfaz. Nunca publiques ni guardes el token de una cuenta real.
+OpenAPI documenta las rutas de estado, autenticación, cursos, estudiantes y matrículas, junto con los DTO, parámetros, resultados de éxito, errores HTTP y límites relevantes. El formato de error es `{ statusCode, path, timestamp, message }`; para `500`, `message` es genérico y no se exponen trazas ni SQL. Las rutas que requieren identidad están marcadas con `BearerAuth`; inicia sesión en `POST /v1/auth/login`, copia el `accessToken` y pulsa **Authorize** en la interfaz. Nunca publiques ni guardes el token de una cuenta real.
 
-Compara el contrato de `GET /courses` en Swagger (parámetros y respuesta paginada `items`/`meta`) con una solicitud real a `http://localhost:3000/courses`. Prueba también `POST /courses`: una llamada sin token responde `401`; con rol insuficiente responde `403`; con docente o administrador autorizado, responde `201`. `npm test -- openapi.config` valida que el JSON de Swagger contiene rutas, parámetros y seguridad JWT, y que no se registra fuera de desarrollo. Las pruebas e2e verifican el mismo contrato junto con las respuestas HTTP reales cuando se ejecutan usando la base aislada de la Sesión 25.
+Compara el contrato de `GET /v1/courses` en Swagger (parámetros y respuesta paginada `items`/`meta`) con una solicitud real a `http://localhost:3000/v1/courses`. Prueba también `POST /v1/courses`: una llamada sin token responde `401`; con rol insuficiente responde `403`; con docente o administrador autorizado, responde `201`. `npm test -- openapi.config` valida que el JSON de Swagger contiene rutas, parámetros y seguridad JWT, y que no se registra fuera de desarrollo. Las pruebas e2e verifican el mismo contrato junto con las respuestas HTTP reales cuando se ejecutan usando la base aislada de la Sesión 25.
 
 ## Lista de comprobación de Etapa 2
 
-| Aspecto | Verificación |
-| --- | --- |
-| Relaciones | `POST /enrollments` acepta una matrícula válida, rechaza duplicados y no permite matricular estudiantes inactivos. |
-| Consultas | `GET /courses?page=1&limit=5&sortBy=id&order=ASC` pagina cursos; `GET /enrollments?search=ana&activeOnly=true&page=1&limit=5` combina búsqueda, estado y paginación. |
-| Configuración | Host, puerto, base, usuario y contraseña se leen de `ConfigService`; no están codificados en TypeScript. |
-| Ambientes | Las pruebas de `database.config.spec.ts` comprueban sincronización en desarrollo y que está desactivada en producción y pruebas. |
-| Reproducibilidad y seguridad | `.env.example` se puede copiar a `.env`; `.env` está ignorado y no se debe entregar ni compartir. |
+| Aspecto                      | Verificación                                                                                                                                                               |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Relaciones                   | `POST /v1/enrollments` acepta una matrícula válida, rechaza duplicados y no permite matricular estudiantes inactivos.                                                      |
+| Consultas                    | `GET /v1/courses?page=1&limit=5&sortBy=id&order=ASC` pagina cursos; `GET /v1/enrollments?search=ana&activeOnly=true&page=1&limit=5` combina búsqueda, estado y paginación. |
+| Configuración                | Host, puerto, base, usuario y contraseña se leen de `ConfigService`; no están codificados en TypeScript.                                                                   |
+| Ambientes                    | Las pruebas de `database.config.spec.ts` comprueban sincronización en desarrollo y que está desactivada en producción y pruebas.                                           |
+| Reproducibilidad y seguridad | `.env.example` se puede copiar a `.env`; `.env` está ignorado y no se debe entregar ni compartir.                                                                          |
 
 Ejecuta las verificaciones automatizadas relevantes con:
 
@@ -327,55 +327,63 @@ npm run build
 
 La colección [coursehub-demo.http](./requests/coursehub-demo.http) contiene la secuencia integradora, incluidas solicitudes de creación de cursos y estudiantes, matrícula, consulta después de reiniciar, duplicado, estudiante inactivo, paginación, búsqueda combinada, validación `400` y pruebas JWT. Antes de repetirla, inicia sesión y usa el token solo temporalmente en tu cliente HTTP; no guardes ni compartas el token en el archivo. Cambia `demoTag` a un valor único y actualiza `courseId`, `activeStudentId` e `inactiveStudentId` con los IDs devueltos en las respuestas de creación. Las solicitudes de creación deben ejecutarse individualmente; después de crear cada estudiante, copia su ID a la variable correspondiente antes de continuar.
 
+## Versionado URI e integración con cliente (Sesión 28)
+
+La API publica los recursos y autenticación bajo `/v1`: por ejemplo, `/v1/courses`, `/v1/students`, `/v1/enrollments` y `/v1/auth/login`. El endpoint de salud `/` permanece neutral para facilitar comprobaciones de disponibilidad. Las rutas antiguas sin versión, como `/courses`, ya no están registradas; los clientes deben migrar a `/v1/...`. El versionado se habilita en `main.ts` antes de generar OpenAPI, por lo que Swagger muestra las rutas versionadas reales.
+
+Importa [session-28-client.http](./requests/session-28-client.http) en VS Code con la extensión REST Client. La colección usa URL, correo y contraseña de práctica ficticios; no pegues tokens ni secretos reales en el archivo. Ejecuta primero el registro una vez; si la cuenta ya existe, continúa con login. La extensión toma `accessToken` de la respuesta `login` para `/v1/auth/me` y para el intento `POST /v1/courses`. Como la cuenta nueva tiene rol `student`, la escritura debe responder `403 Forbidden`, que demuestra que el token se envía y que autenticación no equivale a autorización. `GET /v1/courses` debe responder `200`; el health check `/` también responde `200`, mientras que la ruta vieja `/courses` responde `404`.
+
+Para un docente o administrador, cambia el correo y la contraseña de práctica por una cuenta local cuyo rol haya sido asignado de forma controlada. La creación de cursos requiere rol `teacher` o `admin`; nunca incluyas credenciales reales o tokens de sesión en colecciones compartidas.
+
 ## Endpoints Principales
 
-### 1. Cursos (`/courses`)
+### 1. Cursos (`/v1/courses`)
 
-| Método | Ruta | Descripción |
-|--------|------|-------------|
-| GET | `/courses` | Lista cursos con filtros, paginación y orden (`level`, `page`, `limit`, `sortBy`, `order`) |
-| GET | `/courses/:id` | Obtiene el detalle de un curso |
-| POST | `/courses` | Crea un curso; requiere JWT y rol admin o teacher |
-| PATCH | `/courses/:id` | Admin o docente propietario actualiza el curso |
-| DELETE | `/courses/:id` | Elimina un curso; requiere JWT y rol admin. Responde `409 Conflict` si tiene matrículas asociadas |
+| Método | Ruta              | Descripción                                                                                       |
+| ------ | ----------------- | ------------------------------------------------------------------------------------------------- |
+| GET    | `/v1/courses`     | Lista cursos con filtros, paginación y orden (`level`, `page`, `limit`, `sortBy`, `order`)        |
+| GET    | `/v1/courses/:id` | Obtiene el detalle de un curso                                                                    |
+| POST   | `/v1/courses`     | Crea un curso; requiere JWT y rol admin o teacher                                                 |
+| PATCH  | `/v1/courses/:id` | Admin o docente propietario actualiza el curso                                                    |
+| DELETE | `/v1/courses/:id` | Elimina un curso; requiere JWT y rol admin. Responde `409 Conflict` si tiene matrículas asociadas |
 
-### 2. Estudiantes (`/students`)
+### 2. Estudiantes (`/v1/students`)
 
 Las rutas de estudiantes permanecen públicas en esta etapa.
 
-| Método | Ruta | Descripción |
-|--------|------|-------------|
-| GET | `/students` | Lista estudiantes (filtros opcionales `career`, `semester` e `isActive`) |
-| GET | `/students/:id` | Obtiene un estudiante por ID |
-| POST | `/students` | Crea un estudiante (valida correo único) |
-| PATCH | `/students/:id` | Actualiza un estudiante |
-| DELETE | `/students/:id` | Elimina un estudiante |
-| PATCH | `/students/:id/toggle-status` | Activa o inactiva a un estudiante |
+| Método | Ruta                             | Descripción                                                              |
+| ------ | -------------------------------- | ------------------------------------------------------------------------ |
+| GET    | `/v1/students`                   | Lista estudiantes (filtros opcionales `career`, `semester` e `isActive`) |
+| GET    | `/v1/students/:id`               | Obtiene un estudiante por ID                                             |
+| POST   | `/v1/students`                   | Crea un estudiante (valida correo único)                                 |
+| PATCH  | `/v1/students/:id`               | Actualiza un estudiante                                                  |
+| DELETE | `/v1/students/:id`               | Elimina un estudiante                                                    |
+| PATCH  | `/v1/students/:id/toggle-status` | Activa o inactiva a un estudiante                                        |
 
-### 3. Matrículas (`/enrollments`)
+### 3. Matrículas (`/v1/enrollments`)
 
 Las rutas de matrículas permanecen públicas en esta etapa.
 
-| Método | Ruta | Descripción |
-|--------|------|-------------|
-| POST | `/enrollments` | Matricula un estudiante activo en un curso |
-| GET | `/enrollments` | Busca y pagina matrículas con filtros `search`, `studentId`, `courseId` y `activeOnly` |
-| DELETE | `/enrollments/:id` | Cancela una matrícula existente |
+| Método | Ruta                  | Descripción                                                                            |
+| ------ | --------------------- | -------------------------------------------------------------------------------------- |
+| POST   | `/v1/enrollments`     | Matricula un estudiante activo en un curso                                             |
+| GET    | `/v1/enrollments`     | Busca y pagina matrículas con filtros `search`, `studentId`, `courseId` y `activeOnly` |
+| DELETE | `/v1/enrollments/:id` | Cancela una matrícula existente                                                        |
 
 ### Buscar matrículas con filtros y paginación
 
-`GET /enrollments` acepta `search` (coincidencia parcial y sin distinguir mayúsculas en el nombre del estudiante o título del curso), `studentId`, `courseId`, `activeOnly=true|false`, `page` y `limit`. La página predeterminada es 1 y el límite predeterminado es 10, con máximo de 50. Los IDs deben ser enteros positivos dentro del rango de PostgreSQL. Los datos de estudiante y curso se incluyen en cada matrícula. La respuesta incluye `items` y `meta` (`total`, `page`, `limit` y `totalPages`); una página sin resultados responde `200` con `items: []`.
+`GET /v1/enrollments` acepta `search` (coincidencia parcial y sin distinguir mayúsculas en el nombre del estudiante o título del curso), `studentId`, `courseId`, `activeOnly=true|false`, `page` y `limit`. La página predeterminada es 1 y el límite predeterminado es 10, con máximo de 50. Los IDs deben ser enteros positivos dentro del rango de PostgreSQL. Los datos de estudiante y curso se incluyen en cada matrícula. La respuesta incluye `items` y `meta` (`total`, `page`, `limit` y `totalPages`); una página sin resultados responde `200` con `items: []`.
 
 ```http
-GET /enrollments?search=nest&activeOnly=true&page=1&limit=5
+GET /v1/enrollments?search=nest&activeOnly=true&page=1&limit=5
 ```
 
 Otros ejemplos:
 
 ```http
-GET /enrollments?studentId=1&courseId=2
-GET /enrollments?search=ana&page=2&limit=10
-GET /enrollments?search=sin-coincidencias&page=1&limit=5
+GET /v1/enrollments?studentId=1&courseId=2
+GET /v1/enrollments?search=ana&page=2&limit=10
+GET /v1/enrollments?search=sin-coincidencias&page=1&limit=5
 ```
 
 ```json
@@ -403,28 +411,26 @@ La búsqueda se envía como parámetro del `QueryBuilder` (`:search`), no se con
 
 ### Listar cursos con filtros y paginación
 
-`GET /courses` usa `page=1`, `limit=10`, `sortBy=id` y `order=ASC` de forma predeterminada. El límite máximo es 50; los campos permitidos para ordenar son `id`, `title` y `level`. Si hay valores iguales en el campo elegido, los resultados se desempatan por `id` ascendente.
+`GET /v1/courses` usa `page=1`, `limit=10`, `sortBy=id` y `order=ASC` de forma predeterminada. El límite máximo es 50; los campos permitidos para ordenar son `id`, `title` y `level`. Si hay valores iguales en el campo elegido, los resultados se desempatan por `id` ascendente.
 
 ```http
-GET /courses?level=beginner&page=2&limit=5&sortBy=title&order=ASC
+GET /v1/courses?level=beginner&page=2&limit=5&sortBy=title&order=ASC
 ```
 
 Otros ejemplos:
 
 ```http
-GET /courses
-GET /courses?page=1&limit=5&sortBy=title&order=ASC
-GET /courses?page=2&limit=5&sortBy=title&order=ASC
-GET /courses?level=beginner&page=1&limit=5
+GET /v1/courses
+GET /v1/courses?page=1&limit=5&sortBy=title&order=ASC
+GET /v1/courses?page=2&limit=5&sortBy=title&order=ASC
+GET /v1/courses?level=beginner&page=1&limit=5
 ```
 
 La respuesta siempre tiene `items` y `meta`; `total` cuenta todos los cursos que cumplen el filtro, no solo los de esta página:
 
 ```json
 {
-  "items": [
-    { "id": 8, "title": "NestJS Básico", "level": "beginner" }
-  ],
+  "items": [{ "id": 8, "title": "NestJS Básico", "level": "beginner" }],
   "meta": {
     "total": 8,
     "page": 2,
@@ -442,7 +448,7 @@ La colección [coursehub-demo.http](./requests/coursehub-demo.http) contiene sei
 
 ## Casos de Uso y Respuestas HTTP
 
-### 1. Registrar matrícula válida (`POST /enrollments`)
+### 1. Registrar matrícula válida (`POST /v1/enrollments`)
 
 ```jsonc
 // Body:
@@ -456,36 +462,36 @@ La colección [coursehub-demo.http](./requests/coursehub-demo.http) contiene sei
 }
 ```
 
-### 2. Matrícula duplicada (`POST /enrollments`)
+### 2. Matrícula duplicada (`POST /v1/enrollments`)
 
 ```jsonc
 // Respuesta 409 Conflict:
 {
   "statusCode": 409,
   "message": "El estudiante ya se encuentra matriculado en este curso",
-  "error": "Conflict"
+  "error": "Conflict",
 }
 ```
 
-### 3. Estudiante inactivo (`POST /enrollments`)
+### 3. Estudiante inactivo (`POST /v1/enrollments`)
 
 ```jsonc
 // Respuesta 400 Bad Request:
 {
   "statusCode": 400,
   "message": "El estudiante se encuentra inactivo",
-  "error": "Bad Request"
+  "error": "Bad Request",
 }
 ```
 
-### 4. Recurso inexistente (`POST /enrollments`)
+### 4. Recurso inexistente (`POST /v1/enrollments`)
 
 ```jsonc
 // Respuesta 404 Not Found:
 {
   "statusCode": 404,
   "message": "Estudiante con ID 999 no encontrado",
-  "error": "Not Found"
+  "error": "Not Found",
 }
 ```
 

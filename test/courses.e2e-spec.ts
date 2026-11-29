@@ -1,4 +1,8 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  INestApplication,
+  ValidationPipe,
+  VersioningType,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, Repository } from 'typeorm';
@@ -31,6 +35,7 @@ describe('Course HTTP flow (e2e)', () => {
     app.enableCors(
       createCorsOptions(configService.getOrThrow<string[]>('CORS_ORIGINS')),
     );
+    app.enableVersioning({ type: VersioningType.URI });
     setupOpenApi(app, 'development');
     await app.init();
 
@@ -55,7 +60,7 @@ describe('Course HTTP flow (e2e)', () => {
 
   it('returns an empty paginated course collection over HTTP', async () => {
     await request(app.getHttpServer())
-      .get('/courses')
+      .get('/v1/courses')
       .expect(200)
       .expect(({ body }) => {
         expect(body).toEqual({
@@ -63,6 +68,14 @@ describe('Course HTTP flow (e2e)', () => {
           meta: { total: 0, page: 1, limit: 10, totalPages: 0 },
         });
       });
+  });
+
+  it('keeps the health endpoint neutral and rejects the unversioned course path', async () => {
+    await request(app.getHttpServer())
+      .get('/')
+      .expect(200)
+      .expect('CourseHubAPI esta en linea');
+    await request(app.getHttpServer()).get('/courses').expect(404);
   });
 
   it('documents the real course contract and Bearer authentication', async () => {
@@ -75,13 +88,21 @@ describe('Course HTTP flow (e2e)', () => {
       title: 'CourseHub API',
       version: '1.0.0',
     });
-    expect(document.paths['/courses'].get.responses).toHaveProperty('200');
-    expect(document.paths['/courses'].get.responses).toHaveProperty('400');
-    expect(document.paths['/courses'].post.responses).toHaveProperty('401');
-    expect(document.paths['/courses'].post.responses).toHaveProperty('403');
-    expect(document.paths['/courses'].post.responses).toHaveProperty('500');
-    expect(document.paths['/courses/{id}'].get.responses).toHaveProperty('404');
-    expect(document.paths['/courses'].post.security).toContainEqual({
+    expect(document.paths['/v1/courses'].get.responses).toHaveProperty('200');
+    expect(document.paths['/v1/courses'].get.responses).toHaveProperty('400');
+    expect(document.paths['/v1/courses'].post.responses).toHaveProperty('401');
+    expect(document.paths['/v1/courses'].post.responses).toHaveProperty('403');
+    expect(document.paths['/v1/courses'].post.responses).toHaveProperty('500');
+    expect(document.paths['/v1/courses/{id}'].get.responses).toHaveProperty(
+      '404',
+    );
+    expect(document.paths['/v1/auth/login'].post.responses).toHaveProperty(
+      '200',
+    );
+    expect(document.paths['/v1/auth/me'].get.security).toContainEqual({
+      BearerAuth: [],
+    });
+    expect(document.paths['/v1/courses'].post.security).toContainEqual({
       BearerAuth: [],
     });
     expect(document.components.securitySchemes.BearerAuth).toMatchObject({
@@ -89,7 +110,7 @@ describe('Course HTTP flow (e2e)', () => {
       scheme: 'bearer',
       bearerFormat: 'JWT',
     });
-    expect(document.paths['/courses'].get.parameters).toEqual(
+    expect(document.paths['/v1/courses'].get.parameters).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'page', in: 'query' }),
         expect.objectContaining({ name: 'limit', in: 'query' }),
@@ -100,7 +121,7 @@ describe('Course HTTP flow (e2e)', () => {
 
   it('rejects a protected course write without a JWT', async () => {
     await request(app.getHttpServer())
-      .post('/courses')
+      .post('/v1/courses')
       .send({ title: 'E2E course', level: 'beginner' })
       .expect(401);
   });
@@ -109,7 +130,18 @@ describe('Course HTTP flow (e2e)', () => {
     const token = await createAccessToken('e2e-student@example.test');
 
     await request(app.getHttpServer())
-      .post('/courses')
+      .get('/v1/auth/me')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body).toMatchObject({
+          email: 'e2e-student@example.test',
+          role: UserRole.STUDENT,
+        });
+      });
+
+    await request(app.getHttpServer())
+      .post('/v1/courses')
       .set('Authorization', `Bearer ${token}`)
       .send({ title: 'Student course', level: 'beginner' })
       .expect(403);
@@ -122,7 +154,7 @@ describe('Course HTTP flow (e2e)', () => {
     );
 
     const created = await request(app.getHttpServer())
-      .post('/courses')
+      .post('/v1/courses')
       .set('Authorization', `Bearer ${token}`)
       .send({ title: 'E2E NestJS course', level: 'beginner' })
       .expect(201);
@@ -134,7 +166,7 @@ describe('Course HTTP flow (e2e)', () => {
     });
 
     await request(app.getHttpServer())
-      .get('/courses')
+      .get('/v1/courses')
       .expect(200)
       .expect(({ body }) => {
         expect(body.items).toHaveLength(1);
@@ -152,7 +184,7 @@ describe('Course HTTP flow (e2e)', () => {
   ): Promise<string> {
     const password = 'e2e-only-password';
     await request(app.getHttpServer())
-      .post('/auth/register')
+      .post('/v1/auth/register')
       .send({ email, password })
       .expect(201);
 
@@ -161,7 +193,7 @@ describe('Course HTTP flow (e2e)', () => {
     }
 
     const login = await request(app.getHttpServer())
-      .post('/auth/login')
+      .post('/v1/auth/login')
       .send({ email, password })
       .expect(200);
 

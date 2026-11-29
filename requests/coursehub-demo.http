@@ -1,4 +1,4 @@
-@baseUrl = http://localhost:3000
+@baseUrl = http://localhost:3000/v1
 @accessToken = replace-with-a-temporary-local-token
 @demoTag = et2-ajusta-antes-de-repetir
 @authEmail = sesion16@example.test

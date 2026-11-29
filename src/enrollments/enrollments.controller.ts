@@ -29,7 +29,7 @@ import {
 } from '../common/openapi/api-response.dto.js';
 import { ApiGenericServerErrorResponse } from '../common/openapi/api-generic-server-error.decorator.js';
 
-@Controller('enrollments')
+@Controller({ path: 'enrollments', version: '1' })
 @ApiTags('Enrollments')
 export class EnrollmentsController {
   constructor(private readonly enrollmentsService: EnrollmentsService) {}

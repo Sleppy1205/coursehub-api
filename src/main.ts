@@ -1,4 +1,4 @@
-import { ValidationPipe } from '@nestjs/common';
+import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
@@ -22,6 +22,7 @@ async function bootstrap() {
     createCorsOptions(configService.getOrThrow<string[]>('CORS_ORIGINS')),
   );
 
+  app.enableVersioning({ type: VersioningType.URI });
   setupOpenApi(app, configService.getOrThrow<string>('NODE_ENV'));
 
   await app.listen(configService.getOrThrow<number>('PORT'));

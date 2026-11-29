@@ -1,4 +1,8 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  INestApplication,
+  ValidationPipe,
+  VersioningType,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -44,6 +48,7 @@ describe('OpenAPI setup', () => {
         transform: true,
       }),
     );
+    app.enableVersioning({ type: VersioningType.URI });
     setupOpenApi(app, nodeEnv);
     await app.init();
     return app;
@@ -69,15 +74,15 @@ describe('OpenAPI setup', () => {
       .expect(200);
     const document = response.body;
 
-    expect(document.paths['/courses'].get.responses).toHaveProperty('200');
-    expect(document.paths['/courses'].get.responses).toHaveProperty('400');
-    expect(document.paths['/courses'].get.responses).toHaveProperty('500');
-    expect(document.paths['/courses'].post.responses).toHaveProperty('401');
-    expect(document.paths['/courses'].post.responses).toHaveProperty('403');
-    expect(document.paths['/courses'].post.requestBody.content).toHaveProperty(
-      'application/json',
-    );
-    expect(document.paths['/courses'].get.parameters).toEqual(
+    expect(document.paths['/v1/courses'].get.responses).toHaveProperty('200');
+    expect(document.paths['/v1/courses'].get.responses).toHaveProperty('400');
+    expect(document.paths['/v1/courses'].get.responses).toHaveProperty('500');
+    expect(document.paths['/v1/courses'].post.responses).toHaveProperty('401');
+    expect(document.paths['/v1/courses'].post.responses).toHaveProperty('403');
+    expect(
+      document.paths['/v1/courses'].post.requestBody.content,
+    ).toHaveProperty('application/json');
+    expect(document.paths['/v1/courses'].get.parameters).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'page', in: 'query' }),
         expect.objectContaining({ name: 'limit', in: 'query' }),
@@ -88,15 +93,16 @@ describe('OpenAPI setup', () => {
       document.components.schemas.CreateCourseDto.properties.level.enum,
     ).toEqual(['beginner', 'intermediate', 'advanced']);
     expect(
-      document.paths['/courses'].get.responses['200'].content[
+      document.paths['/v1/courses'].get.responses['200'].content[
         'application/json'
       ].schema,
     ).toMatchObject({
       $ref: '#/components/schemas/CourseCollectionResponseDto',
     });
-    expect(document.paths['/courses'].post.security).toContainEqual({
+    expect(document.paths['/v1/courses'].post.security).toContainEqual({
       BearerAuth: [],
     });
+    expect(document.paths).not.toHaveProperty('/courses');
     expect(document.components.securitySchemes.BearerAuth).toMatchObject({
       type: 'http',
       scheme: 'bearer',
@@ -104,9 +110,10 @@ describe('OpenAPI setup', () => {
     });
 
     await request(app.getHttpServer())
-      .get('/courses?page=1&limit=10')
+      .get('/v1/courses?page=1&limit=10')
       .expect(200)
       .expect(courseCollection);
+    await request(app.getHttpServer()).get('/courses').expect(404);
   });
 
   it('does not expose documentation outside development', async () => {

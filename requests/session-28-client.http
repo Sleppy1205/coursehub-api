@@ -1,0 +1,46 @@
+@baseUrl = http://localhost:3000
+@apiBaseUrl = {{baseUrl}}/v1
+@studentEmail = session28.student@example.test
+@studentPassword = CourseHubPractica2026
+
+### Ejecuta el registro una sola vez; si la cuenta ya existe, espera 409 y sigue con login.
+POST {{apiBaseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{studentEmail}}",
+  "password": "{{studentPassword}}"
+}
+
+### Inicia sesión; el token se obtiene de la respuesta por la variable login
+# @name login
+POST {{apiBaseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{studentEmail}}",
+  "password": "{{studentPassword}}"
+}
+
+### Lectura pública: lista cursos en v1
+GET {{apiBaseUrl}}/courses?page=1&limit=10&sortBy=id&order=ASC
+
+### Lectura con identidad autenticada
+GET {{apiBaseUrl}}/auth/me
+Authorization: Bearer {{login.response.body.$.accessToken}}
+
+### Escritura protegida con rol student: se espera 403 Forbidden
+POST {{apiBaseUrl}}/courses
+Authorization: Bearer {{login.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "No debe crearse con rol student",
+  "level": "beginner"
+}
+
+### Salud permanece sin versión
+GET {{baseUrl}}/
+
+### La ruta anterior sin versión dejó de existir
+GET {{baseUrl}}/courses

@@ -34,7 +34,7 @@ import {
 } from '../common/openapi/api-response.dto.js';
 import { ApiGenericServerErrorResponse } from '../common/openapi/api-generic-server-error.decorator.js';
 
-@Controller('auth')
+@Controller({ path: 'auth', version: '1' })
 @ApiTags('Authentication')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}

@@ -1,9 +1,9 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, VERSION_NEUTRAL } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiGenericServerErrorResponse } from './common/openapi/api-generic-server-error.decorator.js';
 import { AppService } from './app.service.js';
 
-@Controller()
+@Controller({ version: VERSION_NEUTRAL })
 @ApiTags('Status')
 export class AppController {
   constructor(private readonly appService: AppService) {}

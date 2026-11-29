@@ -1,4 +1,4 @@
-@baseUrl = http://localhost:3000
+@baseUrl = http://localhost:3000/v1
 @studentToken = replace-with-a-temporary-student-token
 @teacherToken = replace-with-a-temporary-teacher-token
 @adminToken = replace-with-a-temporary-admin-token

@@ -30,7 +30,7 @@ import {
 } from '../common/openapi/api-response.dto.js';
 import { ApiGenericServerErrorResponse } from '../common/openapi/api-generic-server-error.decorator.js';
 
-@Controller('students')
+@Controller({ path: 'students', version: '1' })
 @ApiTags('Students')
 export class StudentsController {
   constructor(private readonly studentsService: StudentsService) {}
