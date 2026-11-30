@@ -101,6 +101,52 @@ Invoke-RestMethod http://localhost:3000/
 
 La aplicación debe poder conectarse a PostgreSQL para iniciar. El endpoint de salud `/` debe responder `200`; también puedes comprobar una lectura pública con `Invoke-RestMethod http://localhost:3000/v1/courses`. Detén el contenedor con `Ctrl+C`. No pases secretos como argumentos versionados ni los incorpores al Dockerfile; para despliegues reales, usa el almacén de secretos de la plataforma.
 
+## Carga local y extensión GraphQL (Sesión 30)
+
+### Carga básica, acotada al equipo local
+
+La hipótesis comprobable es: «con 12 solicitudes GET a la ruta de salud y concurrencia 2, la API local responderá sin errores; se registrarán latencia y duración para esta ejecución». Esto es una observación puntual, no una garantía de capacidad. El runner `npm run load:local` solo admite `localhost`, `127.0.0.1` o `::1`, limita los destinos a `GET /` y `GET /v1/courses` sin query string, no envía credenciales y limita la prueba a 20 solicitudes, concurrencia 5 y 5 segundos por solicitud. CourseHub además limita globalmente a 20 solicitudes por minuto por IP; deja margen para las demás solicitudes locales y no aumentes la carga si aparecen `429`. No lo apuntes a servicios públicos ni a sistemas que no controles.
+
+Con la API local iniciada, puedes ejecutar los valores predeterminados en PowerShell:
+
+```powershell
+npm run load:local
+```
+
+O seleccionar la ruta pública de cursos y parámetros inferiores a los límites:
+
+```powershell
+$env:LOAD_TEST_URL = 'http://127.0.0.1:3000/v1/courses'
+$env:LOAD_TEST_REQUESTS = '12'
+$env:LOAD_TEST_CONCURRENCY = '2'
+npm run load:local
+Remove-Item Env:LOAD_TEST_URL
+Remove-Item Env:LOAD_TEST_REQUESTS
+Remove-Item Env:LOAD_TEST_CONCURRENCY
+```
+
+El comando imprime un JSON con hora UTC, versión de Node, ruta local (sin query string), método, cantidad de solicitudes, concurrencia, duración total, solicitudes por segundo, distribución de estados HTTP, errores y latencias mínima, mediana, p95 y máxima. Guarda la salida junto con el sistema operativo, versión de la API y configuración de base de datos para comparar repeticiones; no extrapoles esos valores a producción. La ruta de salud es pública, así que esta medición no compara operaciones protegidas.
+
+Evidencia de esta práctica (30-11-2026 17:25:51 UTC): Windows, Node `v24.18.0`, API `0.0.1` en `NODE_ENV=test`, PostgreSQL local, `GET http://127.0.0.1:3100/`, 12 solicitudes, concurrencia 2. Resultado: `12/12` respuestas `200`, cero errores, duración `122.34 ms`, `98.09` solicitudes/s; latencia mínima `4.76 ms`, mediana `6.40 ms`, p95/máxima `84.63 ms`. Una ejecución exploratoria previa de 40 solicitudes recibió `19` respuestas `200` y `21` `429` porque una solicitud de disponibilidad previa había consumido parte del límite global de 20/min; se esperó la ventana y se repitió con carga menor. Son medidas de una sola ejecución local, no una garantía de capacidad.
+
+### Consulta GraphQL de cursos
+
+La extensión añade `POST /graphql` sin reemplazar `/v1/courses`. La consulta `courses` devuelve la página, metadatos y campos básicos del curso reutilizando `CoursesService`; requiere un JWT válido en `Authorization: Bearer ...`. Admite `page` (predeterminado 1) y `limit` (predeterminado 10, rango 1–50). La autenticación se verifica con la estrategia JWT existente; no hay mutaciones ni se exponen datos del propietario.
+
+Ejemplo de solicitud:
+
+```http
+POST /graphql
+Content-Type: application/json
+Authorization: Bearer <accessToken>
+
+{
+  "query": "query { courses(page: 1, limit: 5) { items { id title level } meta { total page limit totalPages } } }"
+}
+```
+
+Obtén el token con `POST /v1/auth/login`. Sin token o con uno inválido, GraphQL devuelve un error `UNAUTHENTICATED`; argumentos de paginación fuera de rango se rechazan. El filtro GraphQL respeta ese contrato y los fallos internos se devuelven como `Internal server error`, sin detalles del almacenamiento. El esquema se genera en memoria; la introspección se deshabilita en `production` y queda disponible en `development`. Las pruebas `npm test -- courses.resolver.spec` cubren autenticación ausente e inválida, consulta autorizada, límite de página y ocultamiento de errores internos. La aplicación completa se comprobó localmente: una consulta sin token devolvió `UNAUTHENTICATED`. Para probar una consulta autorizada, inicia la API contra tu PostgreSQL local, inicia sesión y envía la consulta anterior con el token de práctica.
+
 ## Autenticación y registro seguro
 
 La API permite registrar cuentas y comprobar credenciales. La contraseña se guarda como hash de `bcrypt`; nunca se almacena ni se devuelve en texto plano.

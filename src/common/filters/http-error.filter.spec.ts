@@ -23,6 +23,7 @@ describe('HttpErrorFilter', () => {
     };
     request = { method: 'GET', path: '/courses/999' };
     host = {
+      getType: () => 'http',
       switchToHttp: () => ({
         getRequest: () => request,
         getResponse: () => response,
@@ -75,7 +76,11 @@ describe('HttpErrorFilter', () => {
   it('preserves validation message arrays in the public response', () => {
     filter.catch(
       new HttpException(
-        { statusCode: 400, message: ['title must not be empty'], error: 'Bad Request' },
+        {
+          statusCode: 400,
+          message: ['title must not be empty'],
+          error: 'Bad Request',
+        },
         HttpStatus.BAD_REQUEST,
       ),
       host,
@@ -87,5 +92,19 @@ describe('HttpErrorFilter', () => {
       timestamp: expect.any(String),
       message: ['title must not be empty'],
     });
+  });
+
+  it('passes GraphQL exceptions to the GraphQL response formatter', () => {
+    const exception = new HttpException(
+      'Unauthorized',
+      HttpStatus.UNAUTHORIZED,
+    );
+    const graphqlHost = {
+      getType: () => 'graphql',
+      switchToHttp: vi.fn(),
+    } as unknown as ArgumentsHost;
+
+    expect(filter.catch(exception, graphqlHost)).toBe(exception);
+    expect(graphqlHost.switchToHttp).not.toHaveBeenCalled();
   });
 });
