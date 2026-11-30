@@ -67,6 +67,40 @@ npm run build
 npm run start:prod
 ```
 
+## Docker y ejecución de producción (Sesión 29)
+
+La imagen usa dos etapas con `node:22-bookworm-slim`: la etapa `build` instala las dependencias del lockfile y compila NestJS; la etapa `runtime` instala solo dependencias de producción y copia `dist/`. El proceso se ejecuta como el usuario no privilegiado `node`. `.dockerignore` excluye dependencias locales, artefactos, pruebas, archivos `.env*` y otros datos que no se necesitan en la imagen.
+
+Construye la imagen desde la raíz del proyecto:
+
+```powershell
+docker build --tag coursehub-api:local .
+```
+
+La API requiere una instancia PostgreSQL accesible desde el contenedor. Para usar PostgreSQL instalado en la máquina anfitriona, `DB_HOST` debe ser `host.docker.internal` (en Docker Desktop para Windows/macOS); si la base está en otro servicio o host, usa su nombre DNS o dirección accesible desde la red del contenedor. No uses `localhost` para una base que corre fuera del contenedor: allí se referiría al propio contenedor.
+
+Prepara un archivo local de variables para el contenedor y completa sus valores de práctica:
+
+```powershell
+Copy-Item .env.example .env.docker
+```
+
+En `.env.docker`, establece `NODE_ENV=production`, `DB_HOST=host.docker.internal`, los valores correctos de `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`, un `JWT_SECRET` aleatorio de al menos 32 caracteres y un `CORS_ORIGINS` con orígenes HTTPS explícitos (por ejemplo, `https://coursehub.example.edu`). `PORT` puede ser `3000` y `JWT_EXPIRES_IN` puede conservar `15m`. En producción la contraseña de base de datos no puede estar vacía y `CORS_ORIGINS` es obligatorio; se admite `DB_USERNAME` como alternativa a `DB_USER`. `.env.docker` está excluido de Git y del contexto de build: el cliente Docker lo usa para inyectar configuración al ejecutar el contenedor, no se copia en la imagen.
+
+Ejecuta y prueba la ruta neutral de salud:
+
+```powershell
+docker run --rm --name coursehub-api -p 3000:3000 --env-file .env.docker coursehub-api:local
+```
+
+En otra terminal de PowerShell:
+
+```powershell
+Invoke-RestMethod http://localhost:3000/
+```
+
+La aplicación debe poder conectarse a PostgreSQL para iniciar. El endpoint de salud `/` debe responder `200`; también puedes comprobar una lectura pública con `Invoke-RestMethod http://localhost:3000/v1/courses`. Detén el contenedor con `Ctrl+C`. No pases secretos como argumentos versionados ni los incorpores al Dockerfile; para despliegues reales, usa el almacén de secretos de la plataforma.
+
 ## Autenticación y registro seguro
 
 La API permite registrar cuentas y comprobar credenciales. La contraseña se guarda como hash de `bcrypt`; nunca se almacena ni se devuelve en texto plano.
