@@ -69,7 +69,7 @@ npm run start:prod
 
 ## Docker y ejecución de producción (Sesión 29)
 
-La imagen usa dos etapas con `node:22-bookworm-slim`: la etapa `build` instala las dependencias del lockfile y compila NestJS; la etapa `runtime` instala solo dependencias de producción y copia `dist/`. El proceso se ejecuta como el usuario no privilegiado `node`. `.dockerignore` excluye dependencias locales, artefactos, pruebas, archivos `.env*` y otros datos que no se necesitan en la imagen.
+La imagen usa dos etapas con `node:24-bookworm-slim`: la etapa `build` instala las dependencias del lockfile y compila NestJS; la etapa `runtime` instala solo dependencias de producción y copia `dist/`. El proceso se ejecuta como el usuario no privilegiado `node`. `.dockerignore` excluye dependencias locales, artefactos, pruebas, archivos `.env*` y otros datos que no se necesitan en la imagen.
 
 Construye la imagen desde la raíz del proyecto:
 
@@ -146,6 +146,66 @@ Authorization: Bearer <accessToken>
 ```
 
 Obtén el token con `POST /v1/auth/login`. Sin token o con uno inválido, GraphQL devuelve un error `UNAUTHENTICATED`; argumentos de paginación fuera de rango se rechazan. El filtro GraphQL respeta ese contrato y los fallos internos se devuelven como `Internal server error`, sin detalles del almacenamiento. El esquema se genera en memoria; la introspección se deshabilita en `production` y queda disponible en `development`. Las pruebas `npm test -- courses.resolver.spec` cubren autenticación ausente e inválida, consulta autorizada, límite de página y ocultamiento de errores internos. La aplicación completa se comprobó localmente: una consulta sin token devolvió `UNAUTHENTICATED`. Para probar una consulta autorizada, inicia la API contra tu PostgreSQL local, inicia sesión y envía la consulta anterior con el token de práctica.
+
+## Revisión integral y riesgos (Sesión 31)
+
+### Evidencia revisada
+
+| Área         | Evidencia verificable                                                                                                                                                    | Resultado                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| Arquitectura | `UpdateCourseUseCase` depende del puerto `CourseRepository`; `TypeOrmCourseRepository` adapta TypeORM y las pruebas del caso de uso usan un repositorio falso.           | La regla de propiedad no depende del controlador ni de TypeORM.                                        |
+| Seguridad    | JWT/roles en `CoursesController`, propiedad dentro del caso de uso, pruebas de `401`, `403` y sin `save` ante rechazo. El usuario público se registra con rol `student`. | El acceso de escritura distingue autenticación de autorización y consulta el propietario persistido.   |
+| Calidad      | `npm test` y `npm run lint`; `.github/workflows/quality.yml` ejecuta lint, unitarias, e2e con PostgreSQL 16 y build en Node 24.                                          | Suite local unitaria comprobada; e2e está automatizada en CI.                                          |
+| Contrato     | `setupOpenApi` solo expone Swagger en desarrollo; pruebas revisan paths versionados, DTO, respuestas y `BearerAuth`.                                                     | OpenAPI refleja las rutas REST de la aplicación. GraphQL tiene esquema generado y ejemplo documentado. |
+| Operación    | Dockerfile multietapa Node 24, usuario `node`, `.dockerignore`, `.env` ignorado y configuración externa documentada.                                                     | Build, lint y tipos se verifican localmente; el daemon Docker no está disponible en este entorno.      |
+
+### Riesgos priorizados
+
+| Riesgo                                                                                                                                                                    | Impacto    | Esfuerzo | Estado / siguiente paso                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| Falta el sistema de migraciones para cambios de esquema: `synchronize` está desactivado fuera de desarrollo y de la base e2e aislada.                                     | Alto       | Medio    | No desplegar cambios de esquema hasta añadir, revisar y probar migraciones PostgreSQL.                               |
+| El limitador de solicitudes usa almacenamiento en memoria del proceso; varias réplicas pueden aplicar límites independientes.                                             | Alto       | Medio    | Para escalar horizontalmente, configurar un backend compartido y validar la IP real detrás del proxy.                |
+| El lockfile aún tiene un aviso alto en `@graphql-tools/utils@12.0.1`, dependencia acotada por Apollo Server; el resto de avisos de producción se actualizó sin `--force`. | Medio-alto | Medio    | No forzar un override incompatible; revisar una versión de Apollo que admita una versión corregida de GraphQL Tools. |
+
+### Mejora seleccionada y comprobación
+
+Se seleccionó reducir el riesgo de dependencias de producción antes de la entrega. `npm audit --omit=dev` encontró 7 avisos, incluidos 1 crítico y 5 altos. `npm audit fix --omit=dev` actualizó las dependencias vulnerables dentro de los rangos semver; una ejecución adicional de `npm audit fix` actualizó las herramientas compatibles sin `--force`. La revisión final deja 1 aviso alto de producción en `@graphql-tools/utils@12.0.1`: Apollo Server limita esa rama a `<12.0.2`, mientras el aviso afecta hasta `12.0.1`. No se fuerza un override; se debe revisar una versión compatible de Apollo cuando esté disponible.
+
+Como comprobación adicional de las rutas GraphQL, `courses.resolver.spec.ts` verifica que la solicitud 21 de una ventana sea rechazada y el servicio solo se ejecute 20 veces. Se preserva el filtro GraphQL para que errores esperados no se conviertan en `500` y los fallos internos no revelen detalles. Después de `npm ci`, las 106 pruebas unitarias, build, tipos y lint pasaron. `npm run test:e2e` se intentó localmente, pero no ejecutó casos porque faltaba `E2E_DB_HOST`. La auditoría completa también contiene avisos de herramientas de desarrollo, que deben revisarse separadamente antes de actualizar versiones mayores.
+
+La suite e2e requiere exactamente `coursehub_e2e_test` en PostgreSQL local, con variables `E2E_DB_*`; no se reutiliza la base de desarrollo. En este entorno no estaba configurada esa base aislada y Docker Desktop no tenía el daemon iniciado, por lo que la ejecución e2e queda pendiente localmente. El workflow de CI sí declara un servicio PostgreSQL dedicado y ejecuta `npm run test:e2e`.
+
+## Demostración y defensa técnica (Sesión 32)
+
+### Preparación y guion breve
+
+1. Instala con `npm ci`, inicia PostgreSQL local y configura `.env` con credenciales de práctica; no uses producción. Ejecuta `npm run start:dev` y verifica `GET http://localhost:3000/`.
+2. Ejecuta [session-31-32-defense.http](./requests/session-31-32-defense.http) con REST Client. Registra una vez las cuentas `.test`, establece localmente el rol `teacher` para la cuenta de docente y vuelve a iniciar sesión para recibir un JWT actualizado:
+
+   ```sql
+   UPDATE users
+   SET role = 'teacher'
+   WHERE email = LOWER('session31-teacher@example.test');
+   ```
+
+   Usa una contraseña temporal solo local y reemplaza el marcador del archivo. Si el registro devuelve `409`, continúa con login. No guardes credenciales reales, contraseñas ni tokens en Git.
+
+3. Explica el recorrido de `PATCH /v1/courses/:id`: controlador HTTP → `UpdateCourseUseCase` → puerto `CourseRepository` → adaptador TypeORM → PostgreSQL. La cuenta docente puede actualizar su curso, pero un estudiante recibe `403` al intentar crear y una solicitud sin token recibe `401`.
+4. Muestra `GET /v1/courses`, el login y `/v1/auth/me`; enseña `/docs` en desarrollo y consulta GraphQL protegida con el token. Usa el caso `400` de DTO inválido y el `404` de ID inexistente para explicar errores observables.
+5. Abre `src/courses/application/update-course.use-case.spec.ts` y explica éxito del propietario, rechazo, administrador y curso inexistente. Para e2e, ejecuta `npm run test:e2e` con `coursehub_e2e_test`; en una defensa sin esa base, muestra el paso e2e y el servicio PostgreSQL declarados en `.github/workflows/quality.yml`, sin afirmar que se ejecutó localmente.
+6. Cierra con `npm run lint`, `npm test`, `npm run build` y la imagen Docker documentada. Indica como límites pendientes las migraciones, limitación distribuida y el aviso alto transitivo. Si falla PostgreSQL/Docker/red, muestra esta evidencia documentada como contingencia, no como sustituto de una demostración en vivo.
+
+### Preguntas de defensa y respuestas
+
+**¿Por qué esta regla vive en un caso de uso y no en el controlador?** El controlador adapta HTTP: recibe ID, DTO e identidad y delega. La autorización por propietario es una regla de negocio reutilizable y comprobable sin Nest HTTP ni PostgreSQL; el caso de uso depende del puerto pequeño `CourseRepository`.
+
+**¿Qué diferencia hay entre `401` y `403`?** `401 Unauthorized` significa que falta una identidad autenticada o que el token no es válido. `403 Forbidden` significa que la identidad sí está autenticada, pero su rol o propiedad no permite esa operación.
+
+**¿Qué prueba detectaría una regresión importante?** La prueba unitaria de `UpdateCourseUseCase` donde otro docente intenta editar el curso: espera `ForbiddenException` y verifica que `save` no fue llamado. La e2e complementaria envía HTTP y verifica `403` con la aplicación y la base aislada.
+
+**¿Cómo inicia otra persona la aplicación sin recibir secretos?** Copia `.env.example`, completa sus propios valores locales o inyecta secretos desde su entorno seguro, instala con `npm ci` y ejecuta `npm run start:dev`; para producción construye la imagen multietapa y suministra variables fuera de la imagen. Nunca se comparten `.env`, contraseñas ni JWT.
+
+**¿Cuál es el límite técnico conocido y cómo lo abordarías?** Las migraciones de esquema no están implementadas; el siguiente paso es crear migraciones revisadas y probar upgrade/rollback en PostgreSQL antes de desplegar. También se necesita almacenamiento compartido del rate limiter al escalar y actualizar la dependencia GraphQL cuando Apollo acepte una versión corregida compatible.
 
 ## Autenticación y registro seguro
 

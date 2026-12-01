@@ -207,4 +207,28 @@ describe('CoursesResolver GraphQL endpoint', () => {
       'sensitive database failure',
     );
   });
+
+  it('applies the global request limit to GraphQL queries', async () => {
+    coursesService.findAll.mockResolvedValue({
+      items: [],
+      meta: { total: 0, page: 1, limit: 10, totalPages: 0 },
+    });
+    const token = jwtService.sign({
+      sub: 4,
+      email: 'student@example.test',
+      role: UserRole.STUDENT,
+    });
+    let lastResponse: request.Response | undefined;
+
+    for (let attempt = 0; attempt < 21; attempt += 1) {
+      lastResponse = await request(app!.getHttpServer())
+        .post('/graphql')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ query: '{ courses { meta { total } } }' })
+        .expect(200);
+    }
+
+    expect(lastResponse?.body.errors).toBeDefined();
+    expect(coursesService.findAll).toHaveBeenCalledTimes(20);
+  });
 });

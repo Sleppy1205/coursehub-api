@@ -1,0 +1,115 @@
+@baseUrl = http://localhost:3000
+@apiBaseUrl = {{baseUrl}}/v1
+@studentEmail = session31-student@example.test
+@teacherEmail = session31-teacher@example.test
+@practicePassword = replace-with-local-practice-password
+@missingCourseId = 2147483647
+
+### Register the student account once; if it already exists, continue to login.
+POST {{apiBaseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{studentEmail}}",
+  "password": "{{practicePassword}}"
+}
+
+### Register the teacher account once; assign teacher role locally before login.
+POST {{apiBaseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{teacherEmail}}",
+  "password": "{{practicePassword}}"
+}
+
+### Student login
+# @name studentLogin
+POST {{apiBaseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{studentEmail}}",
+  "password": "{{practicePassword}}"
+}
+
+### Teacher login after assigning the local teacher role
+# @name teacherLogin
+POST {{apiBaseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{teacherEmail}}",
+  "password": "{{practicePassword}}"
+}
+
+### Public health endpoint: 200
+GET {{baseUrl}}/
+
+### Public paginated course list: 200
+GET {{apiBaseUrl}}/courses?page=1&limit=5&sortBy=id&order=ASC
+
+### Authenticated profile: 200
+GET {{apiBaseUrl}}/auth/me
+Authorization: Bearer {{studentLogin.response.body.$.accessToken}}
+
+### Student cannot create a course: 403
+POST {{apiBaseUrl}}/courses
+Authorization: Bearer {{studentLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Forbidden student course",
+  "level": "beginner"
+}
+
+### Missing JWT: 401
+POST {{apiBaseUrl}}/courses
+Content-Type: application/json
+
+{
+  "title": "Unauthenticated course",
+  "level": "beginner"
+}
+
+### Invalid DTO: 400
+POST {{apiBaseUrl}}/courses
+Authorization: Bearer {{teacherLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "",
+  "level": "unknown"
+}
+
+### Teacher creates a course: 201
+# @name createCourse
+POST {{apiBaseUrl}}/courses
+Authorization: Bearer {{teacherLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "CourseHub defense course",
+  "level": "beginner"
+}
+
+### Owning teacher updates the course: 200
+PATCH {{apiBaseUrl}}/courses/{{createCourse.response.body.$.id}}
+Authorization: Bearer {{teacherLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "title": "CourseHub defense course updated"
+}
+
+### Missing course: 404
+GET {{apiBaseUrl}}/courses/{{missingCourseId}}
+
+### Versioned GraphQL read with JWT
+POST {{baseUrl}}/graphql
+Authorization: Bearer {{studentLogin.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "query": "query { courses(page: 1, limit: 5) { items { id title level } meta { total page limit totalPages } } }"
+}
